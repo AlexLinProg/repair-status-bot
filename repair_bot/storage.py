@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS history (
     note TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
+
+-- кто из клиентов подписан на заказ (открыл ссылку в телеге)
+CREATE TABLE IF NOT EXISTS subscribers (
+    order_id INTEGER NOT NULL REFERENCES orders (id),
+    chat_id INTEGER NOT NULL,
+    PRIMARY KEY (order_id, chat_id)
+);
 """
 
 
@@ -103,6 +110,24 @@ class Storage:
         self._log(order_id, status, note)
         self.db.commit()
         return self.get(order_id)
+
+    def subscribe(self, order_id: int, chat_id: int):
+        self.db.execute(
+            "INSERT OR IGNORE INTO subscribers (order_id, chat_id) VALUES (?, ?)", (order_id, chat_id)
+        )
+        self.db.commit()
+
+    def subscribers(self, order_id: int) -> list[int]:
+        rows = self.db.execute("SELECT chat_id FROM subscribers WHERE order_id = ?", (order_id,))
+        return [r["chat_id"] for r in rows]
+
+    def orders_of(self, chat_id: int) -> list[Order]:
+        rows = self.db.execute(
+            "SELECT o.* FROM orders o JOIN subscribers s ON s.order_id = o.id"
+            " WHERE s.chat_id = ? ORDER BY o.id DESC",
+            (chat_id,),
+        ).fetchall()
+        return [Order.from_row(r) for r in rows]
 
     def active(self) -> list[Order]:
         rows = self.db.execute(
