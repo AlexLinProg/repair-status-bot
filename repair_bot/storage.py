@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS orders (
     problem TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL,
     token TEXT NOT NULL UNIQUE,
+    price INTEGER,
+    price_note TEXT NOT NULL DEFAULT '',
+    price_state TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE (number)
@@ -47,6 +50,9 @@ class Order:
     problem: str
     status: Status
     token: str
+    price: int | None
+    price_note: str
+    price_state: str  # '' / pending / approved / declined
     created_at: str
     updated_at: str
 
@@ -108,6 +114,28 @@ class Storage:
             (Status(status).value, now(), order_id),
         )
         self._log(order_id, status, note)
+        self.db.commit()
+        return self.get(order_id)
+
+    def request_price(self, order_id: int, price: int, note: str = "") -> Order:
+        """Мастер назвал цену, ждём ответа клиента"""
+        self.db.execute(
+            "UPDATE orders SET price = ?, price_note = ?, price_state = 'pending' WHERE id = ?",
+            (price, note, order_id),
+        )
+        return self.set_status(order_id, Status.APPROVAL, f"Стоимость {price} руб. {note}".strip())
+
+    def answer_price(self, order_id: int, approved: bool) -> Order | None:
+        """Ответ клиента. None, если согласовывать уже нечего (например, нажал кнопку второй раз)"""
+        order = self.get(order_id)
+        if not order or order.price_state != "pending":
+            return None
+        state = "approved" if approved else "declined"
+        self.db.execute("UPDATE orders SET price_state = ? WHERE id = ?", (state, order_id))
+        if approved:
+            return self.set_status(order_id, Status.REPAIR, "Клиент согласовал цену")
+        # при отказе статус не трогаем, дальше решает мастер
+        self._log(order_id, Status.APPROVAL, "Клиент отказался от ремонта")
         self.db.commit()
         return self.get(order_id)
 
