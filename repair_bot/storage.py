@@ -17,6 +17,14 @@ CREATE TABLE IF NOT EXISTS orders (
     updated_at TEXT NOT NULL,
     UNIQUE (number)
 );
+
+CREATE TABLE IF NOT EXISTS history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL REFERENCES orders (id),
+    status TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
 """
 
 
@@ -59,8 +67,21 @@ class Storage:
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
             (number, device, problem, Status.ACCEPTED.value, token, ts, ts),
         )
+        self._log(cur.lastrowid, Status.ACCEPTED)
         self.db.commit()
         return self.get(cur.lastrowid)
+
+    def _log(self, order_id: int, status: Status, note: str = ""):
+        self.db.execute(
+            "INSERT INTO history (order_id, status, note, created_at) VALUES (?, ?, ?, ?)",
+            (order_id, Status(status).value, note, now()),
+        )
+
+    def history(self, order_id: int) -> list[dict]:
+        rows = self.db.execute(
+            "SELECT status, note, created_at FROM history WHERE order_id = ? ORDER BY id", (order_id,)
+        ).fetchall()
+        return [dict(r) for r in rows]
 
     def get(self, order_id: int) -> Order | None:
         row = self.db.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
@@ -74,11 +95,12 @@ class Storage:
         row = self.db.execute("SELECT * FROM orders WHERE token = ?", (token,)).fetchone()
         return Order.from_row(row) if row else None
 
-    def set_status(self, order_id: int, status: Status) -> Order:
+    def set_status(self, order_id: int, status: Status, note: str = "") -> Order:
         self.db.execute(
             "UPDATE orders SET status = ?, updated_at = ? WHERE id = ?",
             (Status(status).value, now(), order_id),
         )
+        self._log(order_id, status, note)
         self.db.commit()
         return self.get(order_id)
 
