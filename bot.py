@@ -6,7 +6,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.filters import CommandStart
 from aiogram.types import Message
 
-from repair_bot import config
+from repair_bot import config, master
 from repair_bot.storage import Storage
 
 
@@ -22,6 +22,7 @@ async def main():
     bot = Bot(cfg.bot_token, default=DefaultBotProperties(parse_mode="HTML"))
     dp = Dispatcher(db=db, cfg=cfg)
     dp.message.register(start, CommandStart())
+    dp.include_router(master.router)
 
     try:
         await dp.start_polling(bot)
