@@ -10,6 +10,18 @@ class StatusCb(CallbackData, prefix="st"):
     status: Status
 
 
+class OpenCb(CallbackData, prefix="open"):
+    order_id: int
+
+
+def orders_kb(orders: list[Order]):
+    kb = InlineKeyboardBuilder()
+    for o in orders:
+        kb.button(text=f"{o.number} · {o.device} · {LABELS[o.status]}", callback_data=OpenCb(order_id=o.id))
+    kb.adjust(1)
+    return kb.as_markup()
+
+
 def master_kb(order: Order):
     kb = InlineKeyboardBuilder()
     for status, text in LABELS.items():

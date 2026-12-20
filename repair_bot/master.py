@@ -5,7 +5,7 @@ from aiogram.filters import Command, CommandObject, Filter
 from aiogram.types import CallbackQuery, Message
 
 from .config import Config
-from .keyboards import StatusCb, master_kb
+from .keyboards import OpenCb, StatusCb, master_kb, orders_kb
 from .storage import Storage
 from .texts import order_card
 
@@ -45,7 +45,10 @@ async def new_order(message: Message, command: CommandObject, db: Storage, bot: 
     except sqlite3.IntegrityError:
         await message.answer(f"Заказ {number} уже есть, глянь /order {number}")
         return
+    await send_card(message, order, bot)
 
+
+async def send_card(message: Message, order, bot: Bot):
     link = await client_link(bot, order.token)
     await message.answer(
         order_card(order) + f"\n\nСсылка для клиента:\n{link}",
@@ -61,12 +64,26 @@ async def show_order(message: Message, command: CommandObject, db: Storage, bot:
     if not order:
         await message.answer("Не нашёл такой заказ. Пример: <code>/order А-1024</code>")
         return
-    link = await client_link(bot, order.token)
-    await message.answer(
-        order_card(order) + f"\n\nСсылка для клиента:\n{link}",
-        reply_markup=master_kb(order),
-        disable_web_page_preview=True,
-    )
+    await send_card(message, order, bot)
+
+
+@router.message(Command("orders"))
+async def list_orders(message: Message, db: Storage):
+    orders = db.active()
+    if not orders:
+        await message.answer("Активных заказов нет. Новый: /new")
+        return
+    await message.answer(f"Активные заказы ({len(orders)}):", reply_markup=orders_kb(orders))
+
+
+@router.callback_query(OpenCb.filter())
+async def open_order(call: CallbackQuery, callback_data: OpenCb, db: Storage, bot: Bot):
+    order = db.get(callback_data.order_id)
+    if not order:
+        await call.answer("Заказ не найден", show_alert=True)
+        return
+    await send_card(call.message, order, bot)
+    await call.answer()
 
 
 @router.callback_query(StatusCb.filter())
