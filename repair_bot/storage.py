@@ -123,7 +123,8 @@ class Storage:
             "UPDATE orders SET price = ?, price_note = ?, price_state = 'pending' WHERE id = ?",
             (price, note, order_id),
         )
-        return self.set_status(order_id, Status.APPROVAL, f"Стоимость {price} руб. {note}".strip())
+        text = f"Стоимость {price} руб." + (f", {note}" if note else "")
+        return self.set_status(order_id, Status.APPROVAL, text)
 
     def answer_price(self, order_id: int, approved: bool) -> Order | None:
         """Ответ клиента. None, если согласовывать уже нечего (например, нажал кнопку второй раз)"""

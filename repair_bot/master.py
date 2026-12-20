@@ -76,6 +76,26 @@ async def list_orders(message: Message, db: Storage):
     await message.answer(f"Активные заказы ({len(orders)}):", reply_markup=orders_kb(orders))
 
 
+@router.message(Command("price"))
+async def ask_price(message: Message, command: CommandObject, db: Storage, bot: Bot):
+    # /price А-1024 4500 замена дисплея
+    parts = (command.args or "").split(maxsplit=2)
+    if len(parts) < 2 or not parts[1].isdigit():
+        await message.answer(
+            "Формат: <code>/price номер сумма что делаем</code>\n"
+            "Например: <code>/price А-1024 4500 замена дисплея</code>"
+        )
+        return
+
+    order = db.by_number(parts[0])
+    if not order:
+        await message.answer("Не нашёл такой заказ")
+        return
+    note = parts[2] if len(parts) > 2 else ""
+    order = db.request_price(order.id, int(parts[1]), note)
+    await message.answer(f"Отправил цену клиенту, ждём ответ.\n\n{order_card(order)}")
+
+
 @router.callback_query(OpenCb.filter())
 async def open_order(call: CallbackQuery, callback_data: OpenCb, db: Storage, bot: Bot):
     order = db.get(callback_data.order_id)
