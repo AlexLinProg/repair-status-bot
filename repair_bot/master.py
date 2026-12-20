@@ -2,9 +2,10 @@ import sqlite3
 
 from aiogram import Bot, Router
 from aiogram.filters import Command, CommandObject, Filter
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 
 from .config import Config
+from .keyboards import StatusCb, master_kb
 from .storage import Storage
 from .texts import order_card
 
@@ -17,11 +18,17 @@ NEW_HELP = (
 
 
 class IsMaster(Filter):
-    async def __call__(self, message: Message, cfg: Config) -> bool:
-        return message.from_user is not None and message.from_user.id in cfg.admin_ids
+    async def __call__(self, event: Message | CallbackQuery, cfg: Config) -> bool:
+        return event.from_user is not None and event.from_user.id in cfg.admin_ids
 
 
 router.message.filter(IsMaster())
+router.callback_query.filter(IsMaster())
+
+
+async def client_link(bot: Bot, token: str) -> str:
+    me = await bot.me()
+    return f"https://t.me/{me.username}?start={token}"
 
 
 @router.message(Command("new"))
@@ -39,9 +46,41 @@ async def new_order(message: Message, command: CommandObject, db: Storage, bot: 
         await message.answer(f"Заказ {number} уже есть, глянь /order {number}")
         return
 
-    me = await bot.me()
-    link = f"https://t.me/{me.username}?start={order.token}"
+    link = await client_link(bot, order.token)
     await message.answer(
         order_card(order) + f"\n\nСсылка для клиента:\n{link}",
+        reply_markup=master_kb(order),
         disable_web_page_preview=True,
     )
+
+
+@router.message(Command("order"))
+async def show_order(message: Message, command: CommandObject, db: Storage, bot: Bot):
+    number = (command.args or "").strip()
+    order = db.by_number(number) if number else None
+    if not order:
+        await message.answer("Не нашёл такой заказ. Пример: <code>/order А-1024</code>")
+        return
+    link = await client_link(bot, order.token)
+    await message.answer(
+        order_card(order) + f"\n\nСсылка для клиента:\n{link}",
+        reply_markup=master_kb(order),
+        disable_web_page_preview=True,
+    )
+
+
+@router.callback_query(StatusCb.filter())
+async def change_status(call: CallbackQuery, callback_data: StatusCb, db: Storage):
+    order = db.get(callback_data.order_id)
+    if not order:
+        await call.answer("Заказ не найден", show_alert=True)
+        return
+    if order.status == callback_data.status:
+        await call.answer("Статус и так такой")
+        return
+
+    order = db.set_status(order.id, callback_data.status)
+    await call.message.edit_text(
+        order_card(order), reply_markup=master_kb(order), disable_web_page_preview=True
+    )
+    await call.answer("Статус обновлён")
