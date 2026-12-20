@@ -107,7 +107,7 @@ async def open_order(call: CallbackQuery, callback_data: OpenCb, db: Storage, bo
 
 
 @router.callback_query(StatusCb.filter())
-async def change_status(call: CallbackQuery, callback_data: StatusCb, db: Storage):
+async def change_status(call: CallbackQuery, callback_data: StatusCb, db: Storage, bot: Bot):
     order = db.get(callback_data.order_id)
     if not order:
         await call.answer("Заказ не найден", show_alert=True)
@@ -117,7 +117,10 @@ async def change_status(call: CallbackQuery, callback_data: StatusCb, db: Storag
         return
 
     order = db.set_status(order.id, callback_data.status)
+    link = await client_link(bot, order.token)
     await call.message.edit_text(
-        order_card(order), reply_markup=master_kb(order), disable_web_page_preview=True
+        order_card(order) + f"\n\nСсылка для клиента:\n{link}",
+        reply_markup=master_kb(order),
+        disable_web_page_preview=True,
     )
     await call.answer("Статус обновлён")
