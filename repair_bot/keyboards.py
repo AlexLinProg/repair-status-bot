@@ -22,6 +22,20 @@ def orders_kb(orders: list[Order]):
     return kb.as_markup()
 
 
+class PriceCb(CallbackData, prefix="price"):
+    order_id: int
+    ok: bool
+
+
+def client_kb(order: Order):
+    if order.price_state != "pending":
+        return None
+    kb = InlineKeyboardBuilder()
+    kb.button(text="Согласен", callback_data=PriceCb(order_id=order.id, ok=True))
+    kb.button(text="Не надо ремонт", callback_data=PriceCb(order_id=order.id, ok=False))
+    return kb.as_markup()
+
+
 def master_kb(order: Order):
     kb = InlineKeyboardBuilder()
     for status, text in LABELS.items():

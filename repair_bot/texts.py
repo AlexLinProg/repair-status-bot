@@ -1,6 +1,6 @@
 from html import escape
 
-from .statuses import label
+from .statuses import HINTS, LABELS, ORDER, label
 from .storage import Order
 
 PRICE_STATE = {
@@ -8,6 +8,35 @@ PRICE_STATE = {
     "approved": "(согласовано)",
     "declined": "(клиент отказался)",
 }
+
+
+def progress(order: Order) -> str:
+    current = ORDER.index(order.status)
+    lines = []
+    for i, status in enumerate(ORDER):
+        if i < current:
+            lines.append(f"✓ {LABELS[status]}")
+        elif i == current:
+            lines.append(f"<b>● {LABELS[status]}</b>")
+        else:
+            lines.append(f"○ {LABELS[status]}")
+    return "\n".join(lines)
+
+
+def client_card(order: Order, shop: str) -> str:
+    lines = [
+        f"<b>{escape(shop)}, заказ {escape(order.number)}</b>",
+        escape(order.device),
+        "",
+        progress(order),
+        "",
+        HINTS[order.status],
+    ]
+    if order.price is not None and order.price_state == "pending":
+        what = f" ({escape(order.price_note)})" if order.price_note else ""
+        lines.append(f"\nСтоимость ремонта: <b>{order.price} руб.</b>{what}")
+        lines.append("Согласны?")
+    return "\n".join(lines)
 
 
 def order_card(order: Order) -> str:
