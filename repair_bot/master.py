@@ -6,6 +6,7 @@ from aiogram.types import CallbackQuery, Message
 
 from .config import Config
 from .keyboards import OpenCb, StatusCb, master_kb, orders_kb
+from .notify import notify_clients
 from .storage import Storage
 from .texts import order_card
 
@@ -77,7 +78,7 @@ async def list_orders(message: Message, db: Storage):
 
 
 @router.message(Command("price"))
-async def ask_price(message: Message, command: CommandObject, db: Storage, bot: Bot):
+async def ask_price(message: Message, command: CommandObject, db: Storage, bot: Bot, cfg: Config):
     # /price А-1024 4500 замена дисплея
     parts = (command.args or "").split(maxsplit=2)
     if len(parts) < 2 or not parts[1].isdigit():
@@ -93,7 +94,14 @@ async def ask_price(message: Message, command: CommandObject, db: Storage, bot: 
         return
     note = parts[2] if len(parts) > 2 else ""
     order = db.request_price(order.id, int(parts[1]), note)
-    await message.answer(f"Отправил цену клиенту, ждём ответ.\n\n{order_card(order)}")
+    sent = await notify_clients(bot, db, order, cfg.shop_name)
+    if sent:
+        await message.answer(f"Отправил цену клиенту, ждём ответ.\n\n{order_card(order)}")
+    else:
+        await message.answer(
+            "Цену записал, но клиент ещё не открывал ссылку в телеге, так что написать ему некуда. "
+            "Увидит цену, когда откроет ссылку.\n\n" + order_card(order)
+        )
 
 
 @router.callback_query(OpenCb.filter())
@@ -107,7 +115,9 @@ async def open_order(call: CallbackQuery, callback_data: OpenCb, db: Storage, bo
 
 
 @router.callback_query(StatusCb.filter())
-async def change_status(call: CallbackQuery, callback_data: StatusCb, db: Storage, bot: Bot):
+async def change_status(
+    call: CallbackQuery, callback_data: StatusCb, db: Storage, bot: Bot, cfg: Config
+):
     order = db.get(callback_data.order_id)
     if not order:
         await call.answer("Заказ не найден", show_alert=True)
@@ -123,4 +133,5 @@ async def change_status(call: CallbackQuery, callback_data: StatusCb, db: Storag
         reply_markup=master_kb(order),
         disable_web_page_preview=True,
     )
-    await call.answer("Статус обновлён")
+    sent = await notify_clients(bot, db, order, cfg.shop_name)
+    await call.answer(f"Статус обновлён, уведомил клиентов: {sent}")
