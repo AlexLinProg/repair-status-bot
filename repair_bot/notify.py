@@ -20,6 +20,11 @@ async def send_safe(bot: Bot, chat_id: int, text: str, **kwargs) -> bool:
         return False
 
 
+async def notify_masters(bot: Bot, admin_ids: set[int], text: str):
+    for chat_id in admin_ids:
+        await send_safe(bot, chat_id, text)
+
+
 async def notify_clients(bot: Bot, db: Storage, order: Order, shop: str) -> int:
     sent = 0
     for chat_id in db.subscribers(order.id):

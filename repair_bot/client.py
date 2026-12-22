@@ -1,9 +1,12 @@
-from aiogram import Router
+from html import escape
+
+from aiogram import Bot, Router
 from aiogram.filters import Command, CommandObject, CommandStart
-from aiogram.types import Message
+from aiogram.types import CallbackQuery, Message
 
 from .config import Config
-from .keyboards import client_kb
+from .keyboards import PriceCb, client_kb
+from .notify import notify_masters
 from .storage import Storage
 from .texts import client_card
 
@@ -40,3 +43,31 @@ async def my_orders(message: Message, db: Storage, cfg: Config):
         return
     for order in orders:
         await message.answer(client_card(order, cfg.shop_name), reply_markup=client_kb(order))
+
+
+@router.callback_query(PriceCb.filter())
+async def answer_price(call: CallbackQuery, callback_data: PriceCb, db: Storage, bot: Bot, cfg: Config):
+    # отвечать может только тот, кто открыл заказ по ссылке
+    if call.message.chat.id not in db.subscribers(callback_data.order_id):
+        await call.answer("Это не ваш заказ", show_alert=True)
+        return
+
+    order = db.answer_price(callback_data.order_id, callback_data.ok)
+    if not order:
+        await call.answer("Уже ответили, спасибо!")
+        await call.message.edit_reply_markup(reply_markup=None)
+        return
+
+    await call.message.edit_text(client_card(order, cfg.shop_name), reply_markup=None)
+    if callback_data.ok:
+        await call.answer("Отлично, мастер приступает")
+        verdict = "согласовал цену, можно чинить"
+    else:
+        await call.answer("Хорошо, мастер свяжется с вами")
+        verdict = "отказался от ремонта"
+    await notify_masters(
+        bot,
+        cfg.admin_ids,
+        f"Заказ {escape(order.number)} ({escape(order.device)}): клиент {verdict}.\n"
+        f"Цена была {order.price} руб. Карточка: /order {escape(order.number)}",
+    )

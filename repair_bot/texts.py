@@ -1,6 +1,6 @@
 from html import escape
 
-from .statuses import HINTS, LABELS, ORDER, label
+from .statuses import HINTS, LABELS, ORDER, Status, label
 from .storage import Order
 
 PRICE_STATE = {
@@ -32,6 +32,8 @@ def client_card(order: Order, shop: str) -> str:
         "",
         HINTS[order.status],
     ]
+    if order.status == Status.APPROVAL and order.price_state == "declined":
+        lines[-1] = "Вы отказались от ремонта. Мастер свяжется с вами и скажет, когда можно забрать технику."
     if order.price is not None and order.price_state == "pending":
         what = f" ({escape(order.price_note)})" if order.price_note else ""
         lines.append(f"\nСтоимость ремонта: <b>{order.price} руб.</b>{what}")
