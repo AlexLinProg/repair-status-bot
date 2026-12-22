@@ -1,7 +1,7 @@
 import sqlite3
 
-from aiogram import Bot, Router
-from aiogram.filters import Command, CommandObject, Filter
+from aiogram import Bot, F, Router
+from aiogram.filters import Command, CommandObject, CommandStart, Filter
 from aiogram.types import CallbackQuery, Message
 
 from .config import Config
@@ -25,6 +25,22 @@ class IsMaster(Filter):
 
 router.message.filter(IsMaster())
 router.callback_query.filter(IsMaster())
+
+
+MASTER_HELP = (
+    "Команды мастера:\n"
+    "/new номер | техника | что случилось - новый заказ\n"
+    "/orders - активные заказы\n"
+    "/order номер - карточка заказа и кнопки статуса\n"
+    "/price номер сумма что делаем - отправить цену на согласование\n\n"
+    "После /new бот даст ссылку для клиента, её можно скинуть в смс или мессенджер."
+)
+
+
+@router.message(Command("help"))
+@router.message(CommandStart(), F.text == "/start")
+async def master_help(message: Message):
+    await message.answer(MASTER_HELP)
 
 
 async def client_link(bot: Bot, token: str) -> str:
