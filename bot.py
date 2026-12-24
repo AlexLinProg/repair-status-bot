@@ -20,7 +20,8 @@ async def main():
     dp.include_routers(master.router, client.router)
 
     # страница статуса крутится в том же процессе, база общая
-    runner = web.AppRunner(make_app(db, cfg.shop_name))
+    me = await bot.me()
+    runner = web.AppRunner(make_app(db, cfg.shop_name, me.username))
     await runner.setup()
     await web.TCPSite(runner, cfg.web_host, cfg.web_port).start()
     logging.info("страница статуса: %s/s/<токен>", cfg.base_url)
