@@ -114,18 +114,20 @@ async def test_blocked_client_doesnt_break_notify(db, cfg, bot):
     assert sent == 1
 
 
-async def test_new_order_from_master(db, bot):
+async def test_new_order_from_master(db, bot, cfg):
     msg = fake_message(MASTER_ID)
-    await master.new_order(msg, cmd("new", "Б-7 | Планшет | разбит экран"), db, bot)
+    await master.new_order(msg, cmd("new", "Б-7 | Планшет | разбит экран"), db, bot, cfg)
     order = db.by_number("Б-7")
     assert order.problem == "разбит экран"
-    assert f"t.me/test_bot?start={order.token}" in answered(msg)
+    text = answered(msg)
+    assert f"t.me/test_bot?start={order.token}" in text
+    assert f"{cfg.base_url}/s/{order.token}" in text
 
 
-async def test_new_order_twice(db, bot):
+async def test_new_order_twice(db, bot, cfg):
     db.create_order("Б-7", "Планшет")
     msg = fake_message(MASTER_ID)
-    await master.new_order(msg, cmd("new", "Б-7 | Планшет"), db, bot)
+    await master.new_order(msg, cmd("new", "Б-7 | Планшет"), db, bot, cfg)
     assert "уже есть" in answered(msg)
 
 

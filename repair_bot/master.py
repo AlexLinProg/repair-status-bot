@@ -33,7 +33,8 @@ MASTER_HELP = (
     "/orders - активные заказы\n"
     "/order номер - карточка заказа и кнопки статуса\n"
     "/price номер сумма что делаем - отправить цену на согласование\n\n"
-    "После /new бот даст ссылку для клиента, её можно скинуть в смс или мессенджер."
+    "После /new бот даст две ссылки для клиента: страницу статуса и бота. "
+    "Любую можно скинуть в смс или мессенджер."
 )
 
 
@@ -43,13 +44,17 @@ async def master_help(message: Message):
     await message.answer(MASTER_HELP)
 
 
-async def client_link(bot: Bot, token: str) -> str:
+async def client_links(bot: Bot, order, cfg: Config) -> str:
     me = await bot.me()
-    return f"https://t.me/{me.username}?start={token}"
+    return (
+        "Ссылки для клиента, можно скинуть любую:\n"
+        f"страница: {cfg.base_url}/s/{order.token}\n"
+        f"телеграм: https://t.me/{me.username}?start={order.token}"
+    )
 
 
 @router.message(Command("new"))
-async def new_order(message: Message, command: CommandObject, db: Storage, bot: Bot):
+async def new_order(message: Message, command: CommandObject, db: Storage, bot: Bot, cfg: Config):
     parts = [p.strip() for p in (command.args or "").split("|")]
     if len(parts) < 2 or not parts[0] or not parts[1]:
         await message.answer(NEW_HELP)
@@ -62,26 +67,25 @@ async def new_order(message: Message, command: CommandObject, db: Storage, bot: 
     except sqlite3.IntegrityError:
         await message.answer(f"Заказ {number} уже есть, глянь /order {number}")
         return
-    await send_card(message, order, bot)
+    await send_card(message, order, bot, cfg)
 
 
-async def send_card(message: Message, order, bot: Bot):
-    link = await client_link(bot, order.token)
+async def send_card(message: Message, order, bot: Bot, cfg: Config):
     await message.answer(
-        order_card(order) + f"\n\nСсылка для клиента:\n{link}",
+        order_card(order) + "\n\n" + await client_links(bot, order, cfg),
         reply_markup=master_kb(order),
         disable_web_page_preview=True,
     )
 
 
 @router.message(Command("order"))
-async def show_order(message: Message, command: CommandObject, db: Storage, bot: Bot):
+async def show_order(message: Message, command: CommandObject, db: Storage, bot: Bot, cfg: Config):
     number = (command.args or "").strip()
     order = db.by_number(number) if number else None
     if not order:
         await message.answer("Не нашёл такой заказ. Пример: <code>/order А-1024</code>")
         return
-    await send_card(message, order, bot)
+    await send_card(message, order, bot, cfg)
 
 
 @router.message(Command("orders"))
@@ -121,12 +125,12 @@ async def ask_price(message: Message, command: CommandObject, db: Storage, bot: 
 
 
 @router.callback_query(OpenCb.filter())
-async def open_order(call: CallbackQuery, callback_data: OpenCb, db: Storage, bot: Bot):
+async def open_order(call: CallbackQuery, callback_data: OpenCb, db: Storage, bot: Bot, cfg: Config):
     order = db.get(callback_data.order_id)
     if not order:
         await call.answer("Заказ не найден", show_alert=True)
         return
-    await send_card(call.message, order, bot)
+    await send_card(call.message, order, bot, cfg)
     await call.answer()
 
 
@@ -143,9 +147,8 @@ async def change_status(
         return
 
     order = db.set_status(order.id, callback_data.status)
-    link = await client_link(bot, order.token)
     await call.message.edit_text(
-        order_card(order) + f"\n\nСсылка для клиента:\n{link}",
+        order_card(order) + "\n\n" + await client_links(bot, order, cfg),
         reply_markup=master_kb(order),
         disable_web_page_preview=True,
     )
