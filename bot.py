@@ -5,7 +5,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiohttp import web
 
-from repair_bot import client, config, master
+from repair_bot import client, config, demo_handlers, master
 from repair_bot.storage import Storage
 from repair_bot.web import make_app
 
@@ -17,7 +17,7 @@ async def main():
 
     bot = Bot(cfg.bot_token, default=DefaultBotProperties(parse_mode="HTML"))
     dp = Dispatcher(db=db, cfg=cfg)
-    dp.include_routers(master.router, client.router)
+    dp.include_routers(master.router, demo_handlers.router, client.router)
 
     # страница статуса крутится в том же процессе, база общая
     me = await bot.me()

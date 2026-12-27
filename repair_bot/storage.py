@@ -18,8 +18,12 @@ CREATE TABLE IF NOT EXISTS orders (
     price_state TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    UNIQUE (number)
+    -- демо-заказы принадлежат тому, кто нажал /demo, у настоящих тут NULL
+    demo_chat INTEGER
 );
+
+-- номер уникален среди настоящих заказов, а демо у каждого свои Д-101..Д-103
+CREATE UNIQUE INDEX IF NOT EXISTS orders_number ON orders (number, COALESCE(demo_chat, 0));
 
 CREATE TABLE IF NOT EXISTS history (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,6 +59,7 @@ class Order:
     price_state: str  # '' / pending / approved / declined
     created_at: str
     updated_at: str
+    demo_chat: int | None = None
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> "Order":
@@ -72,13 +77,15 @@ class Storage:
     def close(self):
         self.db.close()
 
-    def create_order(self, number: str, device: str, problem: str = "") -> Order:
+    def create_order(
+        self, number: str, device: str, problem: str = "", demo_chat: int | None = None
+    ) -> Order:
         token = secrets.token_urlsafe(9)
         ts = now()
         cur = self.db.execute(
-            "INSERT INTO orders (number, device, problem, status, token, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (number, device, problem, Status.ACCEPTED.value, token, ts, ts),
+            "INSERT INTO orders (number, device, problem, status, token, created_at, updated_at, demo_chat)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (number, device, problem, Status.ACCEPTED.value, token, ts, ts, demo_chat),
         )
         self._log(cur.lastrowid, Status.ACCEPTED)
         self.db.commit()
@@ -101,7 +108,9 @@ class Storage:
         return Order.from_row(row) if row else None
 
     def by_number(self, number: str) -> Order | None:
-        row = self.db.execute("SELECT * FROM orders WHERE number = ?", (number,)).fetchone()
+        row = self.db.execute(
+            "SELECT * FROM orders WHERE number = ? AND demo_chat IS NULL", (number,)
+        ).fetchone()
         return Order.from_row(row) if row else None
 
     def by_token(self, token: str) -> Order | None:
@@ -160,6 +169,23 @@ class Storage:
 
     def active(self) -> list[Order]:
         rows = self.db.execute(
-            "SELECT * FROM orders WHERE status != ? ORDER BY id DESC", (Status.ISSUED.value,)
+            "SELECT * FROM orders WHERE status != ? AND demo_chat IS NULL ORDER BY id DESC",
+            (Status.ISSUED.value,),
         ).fetchall()
         return [Order.from_row(r) for r in rows]
+
+    def demo_orders(self, chat_id: int) -> list[Order]:
+        rows = self.db.execute(
+            "SELECT * FROM orders WHERE demo_chat = ? ORDER BY number", (chat_id,)
+        ).fetchall()
+        return [Order.from_row(r) for r in rows]
+
+    def drop_order(self, order_id: int):
+        """Только для демо: настоящие заказы не удаляем, у них остаётся история"""
+        order = self.get(order_id)
+        if not order or order.demo_chat is None:
+            raise ValueError("удалять можно только демо-заказы")
+        for table in ("history", "subscribers"):
+            self.db.execute(f"DELETE FROM {table} WHERE order_id = ?", (order_id,))
+        self.db.execute("DELETE FROM orders WHERE id = ?", (order_id,))
+        self.db.commit()
