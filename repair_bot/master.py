@@ -142,11 +142,16 @@ async def change_status(
     if not order:
         await call.answer("Заказ не найден", show_alert=True)
         return
-    if order.status == callback_data.status:
+    await apply_status(call, order, callback_data.status, db, bot, cfg)
+
+
+async def apply_status(call: CallbackQuery, order, status, db: Storage, bot: Bot, cfg: Config):
+    # общая часть для мастера и для демо
+    if order.status == status:
         await call.answer("Статус и так такой")
         return
 
-    order = db.set_status(order.id, callback_data.status)
+    order = db.set_status(order.id, status)
     await call.message.edit_text(
         order_card(order) + "\n\n" + await client_links(bot, order, cfg),
         reply_markup=master_kb(order),

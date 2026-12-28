@@ -6,7 +6,7 @@ from aiogram.types import CallbackQuery, Message
 
 from .config import Config
 from .keyboards import PriceCb, client_kb
-from .notify import notify_masters
+from .notify import notify_masters, send_safe
 from .storage import Storage
 from .texts import client_card
 
@@ -66,9 +66,16 @@ async def answer_price(call: CallbackQuery, callback_data: PriceCb, db: Storage,
     else:
         await call.answer("Хорошо, мастер свяжется с вами")
         verdict = "отказался от ремонта"
-    await notify_masters(
-        bot,
-        cfg.admin_ids,
+    text = (
         f"Заказ {escape(order.number)} ({escape(order.device)}): клиент {verdict}.\n"
-        f"Цена была {order.price} руб. Карточка: /order {escape(order.number)}",
+        f"Цена была {order.price} руб."
     )
+    if order.demo_chat:
+        # в демо настоящему мастеру не пишем, показываем самому человеку
+        await send_safe(
+            bot,
+            order.demo_chat,
+            f"Так мастеру придёт ваш ответ:\n\n{text}\nЗаказы глазами мастера: /demo_master",
+        )
+        return
+    await notify_masters(bot, cfg.admin_ids, text + f" Карточка: /order {escape(order.number)}")
