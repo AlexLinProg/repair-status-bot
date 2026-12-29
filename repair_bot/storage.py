@@ -122,6 +122,11 @@ class Storage:
             "UPDATE orders SET status = ?, updated_at = ? WHERE id = ?",
             (Status(status).value, now(), order_id),
         )
+        if Status(status) != Status.APPROVAL:
+            # мастер сам сдвинул статус (например, договорились по телефону), ответа в боте уже не ждём
+            self.db.execute(
+                "UPDATE orders SET price_state = '' WHERE id = ? AND price_state = 'pending'", (order_id,)
+            )
         self._log(order_id, status, note)
         self.db.commit()
         return self.get(order_id)

@@ -64,6 +64,18 @@ def test_second_answer_ignored(db):
     assert db.answer_price(order.id, False) is None
 
 
+def test_master_moves_status_while_price_pending(db):
+    # договорились по телефону, мастер сам поставил "в ремонте"
+    order = db.create_order("A-1", "Телефон")
+    db.request_price(order.id, 1000)
+    order = db.set_status(order.id, Status.REPAIR)
+    assert order.price_state == ""
+    assert order.price == 1000
+    # старая кнопка у клиента уже ничего не меняет
+    assert db.answer_price(order.id, False) is None
+    assert db.get(order.id).status == Status.REPAIR
+
+
 def test_subscribe_twice(db):
     order = db.create_order("A-1", "Телефон")
     db.subscribe(order.id, 42)

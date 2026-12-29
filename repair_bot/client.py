@@ -55,7 +55,7 @@ async def answer_price(call: CallbackQuery, callback_data: PriceCb, db: Storage,
 
     order = db.answer_price(callback_data.order_id, callback_data.ok)
     if not order:
-        await call.answer("Уже ответили, спасибо!")
+        await call.answer("Ответ уже не нужен, спасибо!")
         await call.message.edit_reply_markup(reply_markup=None)
         return
 
