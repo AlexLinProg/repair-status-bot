@@ -1,4 +1,5 @@
 import sqlite3
+from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandObject, CommandStart, Filter
@@ -34,7 +35,8 @@ MASTER_HELP = (
     "/order номер - карточка заказа и кнопки статуса\n"
     "/price номер сумма что делаем - отправить цену на согласование\n\n"
     "После /new бот даст две ссылки для клиента: страницу статуса и бота. "
-    "Любую можно скинуть в смс или мессенджер."
+    "Любую можно скинуть в смс или мессенджер.\n\n"
+    "Потренироваться на выдуманных заказах: /demo"
 )
 
 
@@ -62,10 +64,17 @@ async def new_order(message: Message, command: CommandObject, db: Storage, bot: 
 
     number, device = parts[0], parts[1]
     problem = parts[2] if len(parts) > 2 else ""
+    # номер дальше идёт в /price через пробел, так что пробелов в нём быть не должно
+    if len(number.split()) > 1 or len(number) > 30:
+        await message.answer("Номер заказа без пробелов и покороче, например <code>А-1024</code>")
+        return
+    if len(device) > 100 or len(problem) > 300:
+        await message.answer("Слишком длинно, сократи описание техники или неисправности")
+        return
     try:
         order = db.create_order(number, device, problem)
     except sqlite3.IntegrityError:
-        await message.answer(f"Заказ {number} уже есть, глянь /order {number}")
+        await message.answer(f"Заказ {escape(number)} уже есть, глянь /order {escape(number)}")
         return
     await send_card(message, order, bot, cfg)
 
@@ -101,7 +110,7 @@ async def list_orders(message: Message, db: Storage):
 async def ask_price(message: Message, command: CommandObject, db: Storage, bot: Bot, cfg: Config):
     # /price А-1024 4500 замена дисплея
     parts = (command.args or "").split(maxsplit=2)
-    if len(parts) < 2 or not parts[1].isdigit():
+    if len(parts) < 2 or not parts[1].isdigit() or not 0 < int(parts[1]) < 10_000_000:
         await message.answer(
             "Формат: <code>/price номер сумма что делаем</code>\n"
             "Например: <code>/price А-1024 4500 замена дисплея</code>"

@@ -145,5 +145,20 @@ async def test_price_bad_format(db, cfg, bot):
     db.create_order("Б-7", "Планшет")
     msg = fake_message(MASTER_ID)
     await master.ask_price(msg, cmd("price", "Б-7 дорого"), db, bot, cfg)
-    assert "Формат" in answered(msg)
+    await master.ask_price(msg, cmd("price", "Б-7 0"), db, bot, cfg)
+    assert answered(msg).count("Формат") == 2
     assert db.by_number("Б-7").price is None
+
+
+async def test_number_with_space_rejected(db, bot, cfg):
+    msg = fake_message(MASTER_ID)
+    await master.new_order(msg, cmd("new", "Б 7 | Планшет"), db, bot, cfg)
+    assert "без пробелов" in answered(msg)
+    assert db.active() == []
+
+
+async def test_duplicate_number_is_escaped(db, bot, cfg):
+    db.create_order("<b>", "Планшет")
+    msg = fake_message(MASTER_ID)
+    await master.new_order(msg, cmd("new", "<b> | Планшет"), db, bot, cfg)
+    assert "&lt;b&gt;" in answered(msg)
