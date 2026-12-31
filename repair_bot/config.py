@@ -13,7 +13,21 @@ class Config:
     base_url: str = "http://localhost:8080"
 
 
+def read_env_file(path: str = ".env"):
+    """Простенький разбор .env, чтобы не тянуть лишнюю зависимость. Переменные окружения важнее файла"""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
 def load() -> Config:
+    read_env_file()
     admins = os.getenv("ADMIN_IDS", "")
     port = int(os.getenv("WEB_PORT", "8080"))
     return Config(
